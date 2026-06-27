@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Dashboard | Aaron Nii Nai Nai</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-color: #0f172a;
+      --card-bg: rgba(30, 41, 59, 0.7);
+      --accent: #38bdf8;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --border: rgba(255, 255, 255, 0.1);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg-color);
+      color: var(--text-main);
+      padding: 40px 20px;
+      background-image: radial-gradient(circle at top right, rgba(56, 189, 248, 0.1), transparent 50%);
+    }
+    .container { max-width: 900px; margin: 0 auto; }
+    h1 { text-align: center; margin-bottom: 30px; font-size: 28px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 30px; }
+    @media (max-width: 768px) { .grid { grid-template-columns: 1fr; } }
+    
+    .card {
+      background: var(--card-bg);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.2);
+    }
+    .card h2 { font-size: 16px; color: var(--text-muted); margin-bottom: 16px; text-transform: uppercase; letter-spacing: 1px;}
+    .stat-number { font-size: 48px; font-weight: 700; color: var(--accent); }
+    
+    .chart-container { position: relative; height: 250px; display: flex; justify-content: center; align-items: center;}
+    
+    .recent-list { list-style: none; max-height: 350px; overflow-y: auto; }
+    .recent-item {
+      padding: 12px; border-bottom: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: flex-start;
+    }
+    .recent-item:last-child { border-bottom: none; }
+    .msg-text { font-size: 14px; color: var(--text-main); margin-right: 10px;}
+    .msg-meta { font-size: 12px; color: var(--text-muted); margin-top: 4px;}
+    
+    .badge {
+      padding: 4px 10px; border-radius: 20px; font-size: 11px; font-weight: 700; text-transform: uppercase;
+      white-space: nowrap;
+    }
+    .badge-POSITIVE { background: rgba(34, 197, 94, 0.2); color: #4ade80; }
+    .badge-NEGATIVE { background: rgba(239, 68, 68, 0.2); color: #f87171; }
+    .badge-NEUTRAL { background: rgba(148, 163, 184, 0.2); color: #94a3b8; }
+    .badge-MIXED { background: rgba(250, 204, 21, 0.2); color: #facc15; }
+
+    #loading { text-align: center; color: var(--text-muted); margin-top: 50px; }
+  </style>
+</head>
+<body>
+
+  <div class="container">
+    <h1>📊 AI Feedback Dashboard</h1>
+    <p style="text-align:center; color: var(--text-muted); margin-bottom: 30px;">Real-time analysis powered by AWS Lambda & Comprehend</p>
+
+    <div id="loading">Loading analytics...</div>
+
+    <div id="dashboard" style="display: none;">
+      <div class="grid">
+        <!-- Total Count Card -->
+        <div class="card">
+          <h2>Total Submissions</h2>
+          <div class="stat-number" id="total-count">0</div>
+        </div>
+        
+        <!-- Chart Card -->
+        <div class="card">
+          <h2>Sentiment Breakdown</h2>
+          <div class="chart-container">
+            <canvas id="sentimentChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Recent Feedback Card -->
+      <div class="card" style="grid-column: 1 / -1;">
+        <h2>Recent Feedback</h2>
+        <ul class="recent-list" id="recent-list"></ul>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // TODO: Replace with your API Gateway URL + /stats
+    const API_URL = 'https://wcu79l7nt9.execute-api.us-east-1.amazonaws.com/stats';
+
+    async function loadDashboard() {
+      try {
+        const res = await fetch(API_URL);
+        const data = await res.json();
+
+        // Hide loading, show dashboard
+        document.getElementById('loading').style.display = 'none';
+        document.getElementById('dashboard').style.display = 'block';
+
+        // 1. Total Count
+        document.getElementById('total-count').textContent = data.total;
+
+        // 2. Chart
+        const labels = Object.keys(data.sentiment_breakdown);
+        const counts = Object.values(data.sentiment_breakdown);
+        const colors = labels.map(l => {
+          if(l === 'POSITIVE') return '#4ade80';
+          if(l === 'NEGATIVE') return '#f87171';
+          if(l === 'NEUTRAL') return '#94a3b8';
+          return '#facc15';
+        });
+
+        new Chart(document.getElementById('sentimentChart'), {
+          type: 'doughnut',
+          data: { labels: labels, datasets: [{ data: counts, backgroundColor: colors, borderWidth: 0 }] },
+          options: { 
+            responsive: true, 
+            maintainAspectRatio: false,
+            plugins: { legend: { position: 'bottom', labels: { color: '#f8fafc' } } } 
+          }
+        });
+
+        // 3. Recent List
+        const listEl = document.getElementById('recent-list');
+        if(data.recent.length === 0) {
+          listEl.innerHTML = '<li style="padding:20px; text-align:center; color:var(--text-muted)">No feedback yet.</li>';
+        } else {
+          data.recent.forEach(item => {
+            const li = document.createElement('li');
+            li.className = 'recent-item';
+            li.innerHTML = `
+              <div>
+                <div class="msg-text">"${item.message}"</div>
+                <div class="msg-meta">${item.name} • ${item.email}</div>
+              </div>
+              <span class="badge badge-${item.sentiment}">${item.sentiment}</span>
+            `;
+            listEl.appendChild(li);
+          });
+        }
+      } catch (err) {
+        document.getElementById('loading').textContent = 'Error loading dashboard. Check API URL.';
+      }
+    }
+
+    loadDashboard();
+  </script>
+</body>
+</html>
